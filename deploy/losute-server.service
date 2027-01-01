@@ -1,0 +1,25 @@
+[Unit]
+Description=Losute signaling service
+After=network.target
+
+[Service]
+User=losute-signal
+Group=losute-signal
+ExecStart=/opt/losute-server/LosuteServer -http 127.0.0.1:18746 -key /etc/losute-server/node.pem -ttl 10m
+Restart=on-failure
+RestartSec=4s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=384M
+TasksMax=128
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target

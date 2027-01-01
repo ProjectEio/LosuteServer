@@ -1,0 +1,7 @@
+*.key
+*.p12
+**/private.pem
+**/node.pem
+/bin/
+*.exe
+/incoming*

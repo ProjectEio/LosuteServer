@@ -1,0 +1,6 @@
+{
+  "mirrors": ["https://gh-proxy.com", "https://gh-proxy.org", "https://ghproxy.monkeyray.net", "https://cdn.gh-proxy.org"],
+  "servers": [
+    {"id":"hq1","endpoints":["wss://ai.huiqing.cyou/losute/","https://ai.huiqing.cyou/losute/"]}
+  ]
+}
