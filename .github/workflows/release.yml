@@ -1,0 +1,36 @@
+name: Publish update.json
+on:
+  push:
+    branches: [main]
+    paths: [update.json]
+  workflow_dispatch:
+
+concurrency: update-manifest
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify signature and compare upstream digests
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(node verify.mjs)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Publish signed manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.verify.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" update.json --clobber
+          else
+            gh release create "$TAG" update.json --target "$GITHUB_SHA" --title "Losute $TAG" \
+              --notes "[Losute $TAG](https://github.com/ProjectEio/Losute/releases/tag/$TAG)"
+          fi
