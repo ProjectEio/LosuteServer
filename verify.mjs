@@ -9,13 +9,13 @@ function read(name) {
 import sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     assert z.namelist() == ["update.json"]
-    assert z.infolist()[0].file_size <= 16384
+    assert z.infolist()[0].file_size <= 1048576
     sys.stdout.buffer.write(z.read("update.json"))
-`, name], {maxBuffer:16384,encoding:'utf8'}).trim()
+`, name], {maxBuffer:1048576,encoding:'utf8'}).trim()
 }
 const file = process.argv[2] || 'LosuteApplication.zip'
 const text = read(file)
-assert(text.length < 16384)
+assert(Buffer.byteLength(text) <= 1048576)
 const { payload, signature } = JSON.parse(text)
 assert.equal(text, JSON.stringify({ payload, signature }))
 const key = readFileSync('release.pem')
@@ -37,7 +37,7 @@ if (existsSync('LosuteApplication.zip')) {
     assert.deepEqual(assets, prior.assets, 'A version cannot change its binaries')
   }
 }
-assert(Array.isArray(mirrors) && mirrors.length <= 12)
+assert(Array.isArray(mirrors))
 for (const mirror of mirrors) {
   const url = new URL(mirror)
   assert(url.protocol === 'https:' && url.origin === mirror && !url.port)

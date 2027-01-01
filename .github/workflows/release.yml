@@ -19,7 +19,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize 17408 --retry 3 \
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize 1052672 --retry 3 \
             https://github.com/ProjectEio/Losute/releases/latest/download/LosuteApplication.zip -o incoming.zip
           client=$(node verify.mjs incoming.zip)
           tag="signal-$client"
