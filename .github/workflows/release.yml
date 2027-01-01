@@ -1,36 +1,46 @@
 name: Publish update.json
 on:
-  push:
-    branches: [main]
-    paths: [update.json]
   workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
 
 concurrency: update-manifest
 permissions:
   contents: write
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - name: Verify signature and compare upstream digests
         id: verify
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(node verify.mjs)
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize 16384 --retry 3 \
+            https://github.com/ProjectEio/Losute/releases/latest/download/update.json -o incoming.json
+          tag=$(node verify.mjs incoming.json)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Publish signed manifest
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.verify.outputs.tag }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" update.json --clobber
-          else
-            gh release create "$TAG" update.json --target "$GITHUB_SHA" --title "Losute $TAG" \
-              --notes "[Losute $TAG](https://github.com/ProjectEio/Losute/releases/tag/$TAG)"
+          mv incoming.json update.json
+          git add -- update.json
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              commit -m "Sync Losute $TAG"
+            git push origin HEAD:main
           fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            digest=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name=="update.json") | .digest')
+            if [[ "$digest" != "sha256:$(sha256sum update.json | cut -d' ' -f1)" ]]; then
+              gh release upload "$TAG" update.json --clobber
+            fi
+            exit 0
+          fi
+          gh release create "$TAG" update.json --target "$(git rev-parse HEAD)" --title "Losute $TAG" \
+            --notes "[Losute $TAG](https://github.com/ProjectEio/Losute/releases/tag/$TAG)"

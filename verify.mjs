@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { constants, verify } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
-const text = readFileSync('update.json', 'utf8').trim()
+const text = readFileSync(process.argv[2] || 'update.json', 'utf8').trim()
 assert(text.length < 16384)
 const { payload, signature } = JSON.parse(text)
 assert.equal(text, JSON.stringify({ payload, signature }))
@@ -16,6 +16,15 @@ assert.equal(schema, 1)
 assert.equal(project, 'ProjectEio/Losute')
 assert(/^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})$/.test(version))
 assert(Number.isSafeInteger(issuedAt) && issuedAt > 0 && issuedAt <= Date.now() / 1000 + 86400)
+if (existsSync('update.json')) {
+  const prior = JSON.parse(readFileSync('update.json', 'utf8')).payload
+  const number = v => v.split('.').reduce((acc, n) => acc * 1000 + Number(n), 0)
+  assert(number(version) >= number(prior.version), 'Refusing a downgrade')
+  if (version === prior.version) {
+    assert(issuedAt >= prior.issuedAt)
+    assert.deepEqual(assets, prior.assets, 'A version cannot change its binaries')
+  }
+}
 assert(Array.isArray(mirrors) && mirrors.length <= 12)
 for (const mirror of mirrors) {
   const url = new URL(mirror)
