@@ -17,7 +17,7 @@ import (
 
 const (
 	MaxRequest  = 1 << 20
-	MaxResponse = 16 << 20
+	MaxResponse = 20 << 20
 	register    = 1
 	exchange    = 2
 )
@@ -30,8 +30,11 @@ func readFrame(r io.Reader, limit uint32) ([]byte, error) {
 	if size > limit {
 		return nil, errors.New("invalid frame length")
 	}
-	b := make([]byte, size)
-	_, err := io.ReadFull(r, b)
+	// Do not allocate the announced maximum before the sender transmits it.
+	b, err := io.ReadAll(io.LimitReader(r, int64(size)))
+	if err == nil && len(b) != int(size) {
+		err = io.ErrUnexpectedEOF
+	}
 	return b, err
 }
 func writeFrame(w io.Writer, b []byte) error {
@@ -174,7 +177,7 @@ func Exchange(ctx context.Context, s Server, seed, request []byte) ([]byte, erro
 	defer c.Close()
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
-	_ = c.SetDeadline(time.Now().Add(12 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(40 * time.Second))
 	if err = writeFrame(c, request); err != nil {
 		return nil, err
 	}

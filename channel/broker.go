@@ -124,6 +124,7 @@ func (b *Broker) handle(raw net.Conn) {
 		if remaining < time.Millisecond || binary.Write(c, binary.BigEndian, uint32(remaining.Milliseconds())) != nil {
 			return
 		}
+		_ = c.SetReadDeadline(time.Now().Add(25 * time.Second))
 		req, err := readFrame(c, MaxRequest)
 		if err != nil || len(req) == 0 {
 			return
@@ -139,7 +140,7 @@ func (b *Broker) handle(raw net.Conn) {
 			_ = c.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			_ = writeFrame(c, out)
 		case <-r.done:
-		case <-time.After(10 * time.Second):
+		case <-time.After(25 * time.Second):
 		}
 	}
 }
@@ -193,7 +194,7 @@ func (r *room) serve(c net.Conn) {
 			return
 		case <-expiry.C:
 			return
-		case <-time.After(10 * time.Second):
+		case <-time.After(25 * time.Second):
 			return
 		}
 	}

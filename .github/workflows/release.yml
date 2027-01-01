@@ -1,4 +1,4 @@
-name: Publish update.json
+name: Publish signaling server and application directory
 on:
   workflow_dispatch:
   schedule:
@@ -11,36 +11,58 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Verify signature and compare upstream digests
+      - name: Verify signed directory and official release assets
         id: verify
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize 16384 --retry 3 \
-            https://github.com/ProjectEio/Losute/releases/latest/download/update.json -o incoming.json
-          tag=$(node verify.mjs incoming.json)
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize 17408 --retry 3 \
+            https://github.com/ProjectEio/Losute/releases/latest/download/LosuteApplication.zip -o incoming.zip
+          client=$(node verify.mjs incoming.zip)
+          tag="signal-$client"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: Publish signed manifest
+          echo "client=$client" >> "$GITHUB_OUTPUT"
+          if cmp -s incoming.zip LosuteApplication.zip && gh release view "$tag" --json assets > assets.json; then
+            if jq -e --arg digest "sha256:$(sha256sum incoming.zip | cut -d' ' -f1)" \
+              '(.assets | length == 2) and any(.assets[]; .name=="LosuteApplication.zip" and .digest==$digest) and any(.assets[]; .name=="LosuteServer-linux-amd64")' assets.json; then
+              echo 'unchanged=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.verify.outputs.unchanged != 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build and test
+        if: steps.verify.outputs.unchanged != 'true'
+        run: |
+          go test -race ./...
+          go vet ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags='-s -w' -o LosuteServer-linux-amd64 ./cmd/losute-server
+      - name: Synchronize distribution
+        if: steps.verify.outputs.unchanged != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.verify.outputs.tag }}
+          CLIENT: ${{ steps.verify.outputs.client }}
         run: |
-          mv incoming.json update.json
-          git add -- update.json
+          mv incoming.zip LosuteApplication.zip
+          git add -- LosuteApplication.zip
           if ! git diff --cached --quiet; then
             git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
-              commit -m "Sync Losute $TAG"
+              commit -m "Sync signed directory for $CLIENT"
             git push origin HEAD:main
           fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            digest=$(gh release view "$TAG" --json assets --jq '.assets[] | select(.name=="update.json") | .digest')
-            if [[ "$digest" != "sha256:$(sha256sum update.json | cut -d' ' -f1)" ]]; then
-              gh release upload "$TAG" update.json --clobber
+          if gh release view "$TAG" --json assets > assets.json; then
+            if ! jq -e 'any(.assets[]; .name=="LosuteServer-linux-amd64")' assets.json; then
+              gh release upload "$TAG" LosuteServer-linux-amd64
             fi
-            exit 0
+            gh release upload "$TAG" LosuteApplication.zip --clobber
+          else
+            gh release create "$TAG" LosuteServer-linux-amd64 LosuteApplication.zip --target "$(git rev-parse HEAD)" \
+              --title "LosuteServer · $CLIENT" --latest \
+              --notes "[Losute $CLIENT](https://github.com/ProjectEio/Losute/releases/tag/$CLIENT)"
           fi
-          gh release create "$TAG" update.json --target "$(git rev-parse HEAD)" --title "Losute $TAG" \
-            --notes "[Losute $TAG](https://github.com/ProjectEio/Losute/releases/tag/$TAG)"

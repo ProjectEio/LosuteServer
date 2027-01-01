@@ -54,7 +54,7 @@ func TestRoundTrip(t *testing.T) {
 }
 func check(t *testing.T, s Server, negative bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 72*time.Second)
 	defer cancel()
 	seed := make([]byte, 33)
 	rand.Read(seed)

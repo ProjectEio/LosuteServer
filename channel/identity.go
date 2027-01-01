@@ -4,6 +4,7 @@ package channel
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -70,7 +71,7 @@ func Number(seed []byte) string {
 }
 func certificate(key ed25519.PrivateKey) (tls.Certificate, error) {
 	t := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(1, 0, 0), KeyUsage: x509.KeyUsageDigitalSignature}
-	der, err := x509.CreateCertificate(nil, t, t, key.Public(), key)
+	der, err := x509.CreateCertificate(rand.Reader, t, t, key.Public(), key)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, err
 }
 func clientConfig(s Server, seed []byte) (*tls.Config, error) {

@@ -76,6 +76,17 @@ func dialEvents(ctx context.Context, base string) (net.Conn, error) {
 			if err != nil {
 				return
 			}
+			// Combine adjacent TLS records into one POST, without waiting for a
+			// full buffer when the peer is awaiting a handshake response.
+			_ = wire.SetReadDeadline(time.Now().Add(3 * time.Millisecond))
+			for n < len(b) {
+				k, readErr := wire.Read(b[n:])
+				n += k
+				if readErr != nil {
+					break
+				}
+			}
+			_ = wire.SetReadDeadline(time.Time{})
 			// The HTTP transport may finish reading the request after returning a response.
 			post, err := http.NewRequestWithContext(life, "POST", base+"/post", bytes.NewReader(bytes.Clone(b[:n])))
 			if err != nil {
