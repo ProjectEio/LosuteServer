@@ -5,12 +5,13 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"flag"
-	"github.com/ProjectEio/LosuteServer/channel"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/ProjectEio/LosuteServer/channel"
 )
 
 func main() {
@@ -20,7 +21,6 @@ func main() {
 	httpsKey := flag.String("https-key", "", "optional HTTPS key")
 	tcp := flag.String("tcp", "", "optional TCP listen address")
 	udp := flag.String("udp", "", "optional UDP listen address")
-	ttl := flag.Duration("ttl", 10*time.Minute, "invitation lifetime")
 	capacity := flag.Int("capacity", 128, "maximum simultaneous connections")
 	flag.Parse()
 	data, err := os.ReadFile(*key)
@@ -39,7 +39,7 @@ func main() {
 	if !ok {
 		log.Fatal("invalid key type")
 	}
-	b, err := channel.NewBroker(private, *ttl, *capacity)
+	b, err := channel.NewBroker(private, 0, *capacity)
 	if err != nil {
 		log.Fatal(err)
 	}

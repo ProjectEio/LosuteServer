@@ -88,8 +88,7 @@ func dial(ctx context.Context, addr string) (net.Conn, error) {
 
 type Handler func([]byte) []byte
 type Host struct {
-	conn     net.Conn
-	Lifetime time.Duration
+	conn net.Conn
 }
 
 func (h *Host) Close() { _ = h.conn.Close() }
@@ -111,15 +110,15 @@ func (h *Host) Serve(handle Handler) error {
 	}
 }
 
-func connect(parent context.Context, s Server, seed []byte, op byte) (net.Conn, time.Duration, error) {
+func connect(parent context.Context, s Server, seed []byte, op byte) (net.Conn, error) {
 	cfg, err := clientConfig(s, seed)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	var cause error
 	for _, addr := range s.Endpoints {
 		if parent.Err() != nil {
-			return nil, 0, parent.Err()
+			return nil, parent.Err()
 		}
 		ctx, cancel := context.WithTimeout(parent, 7*time.Second)
 		raw, err := dial(ctx, addr)
@@ -132,21 +131,25 @@ func connect(parent context.Context, s Server, seed []byte, op byte) (net.Conn, 
 		until, _ := ctx.Deadline()
 		_ = c.SetDeadline(until)
 		stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
-		var ms uint32
+		var status uint32
 		if err = c.HandshakeContext(ctx); err == nil {
 			if _, err = c.Write([]byte{op}); err == nil {
-				err = binary.Read(c, binary.BigEndian, &ms)
+				err = binary.Read(c, binary.BigEndian, &status)
 			}
 		}
 		stopped := stop()
 		cancel()
 		if err == nil && stopped {
-			if ms == 0 {
+			if status == 0 {
 				_ = c.Close()
-				return nil, 0, ErrUnavailable
+				return nil, ErrUnavailable
 			}
 			_ = c.SetDeadline(time.Time{})
-			return c, time.Duration(ms) * time.Millisecond, nil
+			if status != persistent {
+				_ = c.Close()
+				return nil, errors.New("unexpected broker reply")
+			}
+			return c, nil
 		}
 		_ = raw.Close()
 		cause = err
@@ -154,23 +157,23 @@ func connect(parent context.Context, s Server, seed []byte, op byte) (net.Conn, 
 	if cause == nil {
 		cause = ErrUnavailable
 	}
-	return nil, 0, cause
+	return nil, cause
 }
 
-var ErrUnavailable = errors.New("channel expired, busy or not found")
+var ErrUnavailable = errors.New("channel busy or offline")
 
 func Open(ctx context.Context, s Server, seed []byte) (*Host, error) {
-	c, d, err := connect(ctx, s, seed, register)
+	c, err := connect(ctx, s, seed, register)
 	if err != nil {
 		return nil, err
 	}
-	return &Host{c, d}, nil
+	return &Host{c}, nil
 }
 func Exchange(ctx context.Context, s Server, seed, request []byte) ([]byte, error) {
 	if len(request) == 0 || len(request) > MaxRequest {
 		return nil, errors.New("invalid signaling request")
 	}
-	c, _, err := connect(ctx, s, seed, exchange)
+	c, err := connect(ctx, s, seed, exchange)
 	if err != nil {
 		return nil, err
 	}

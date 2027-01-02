@@ -5,7 +5,7 @@ After=network.target
 [Service]
 User=losute-signal
 Group=losute-signal
-ExecStart=/opt/losute-server/LosuteServer -http 127.0.0.1:18746 -key /etc/losute-server/node.pem -ttl 10m
+ExecStart=/opt/losute-server/LosuteServer -http 127.0.0.1:18746 -key /etc/losute-server/node.pem
 Restart=on-failure
 RestartSec=4s
 NoNewPrivileges=true
